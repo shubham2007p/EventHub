@@ -2,3 +2,6 @@
 .env
 .neon/
 .neon
+__pycache__/
+__pycache__
+*.pyc
