@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 import os
 import secrets
 import qrcode
@@ -205,4 +205,46 @@ def show_ticket(ticket_token : str ):
     buffer = BytesIO()
     ticket_qr.save(buffer, "PNG")
     return Response(content=buffer.getvalue(), media_type="image/png")
+
+
+
+
+class ticket(BaseModel):
+    ticket_token: str
+    
+
+@app.post("/events/{id}/check-ins")
+def checkin(id: int,  book: ticket , owner_id:int = Depends(jwt_verify_user),):
+    check = (
+        select(Event).where(Event.id == id,Event.owner_id ==owner_id,)
+    )
+    event_check = (
+        select(Event).where(Event.id == id)
+    )
+    guest_in = (
+        update(Registration).where(Registration.event_id == id , Registration.ticket_token == book.ticket_token, Registration.checked_in_at.is_(None)).values(checked_in_at=datetime.now(timezone.utc)).returning(Registration)
+
+    )
+    with engine.connect() as conn:
+        event = conn.execute(event_check).mappings().first()
+        if event is None:
+            raise HTTPException(status_code=404 , detail="No such event exits")
+        else:
+            if event["owner_id"] != owner_id:
+                raise HTTPException(status_code=403, detail="This isnt your event, as owner")
+
+        check_in = conn.execute(guest_in).mappings().first()
+        if check_in is not None:
+            conn.commit()
+            return check_in
+        else:
+            existing = conn.execute(select(Registration).where(Registration.event_id == id, Registration.ticket_token == book.ticket_token)).mappings().first()
+            if existing is None:
+                raise HTTPException(status_code=404, detail="INVALID ticket for this EVENT")
+            else:
+                raise HTTPException(status_code=409, detail="Already checked IN")
+    
+        
+            
+
     

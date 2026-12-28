@@ -57,3 +57,5 @@ def test_get_ticket_qr_success():
 def test_get_ticket_qr_missing_token():
     res = client.get(f"/tickets/nonexistent_{uuid4().hex}/qr")
     assert res.status_code == 404
+
+
