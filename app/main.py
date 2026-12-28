@@ -1,18 +1,153 @@
-from fastapi import FastAPI
+from datetime import datetime, timedelta, timezone
+import os
+
+
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+import jwt
+from fastapi import Depends, FastAPI, HTTPException, status
+from pydantic import BaseModel, EmailStr, Field
+from pwdlib import PasswordHash
+from sqlalchemy import insert, select, text
+from sqlalchemy.exc import IntegrityError
+from dotenv import load_dotenv
 from app.database import engine
+from app.model import User , Event
+
 app = FastAPI()
 
-from sqlalchemy import text
-from fastapi import HTTPException
+SECRET_KEY = os.environ["JWT_SECRET"].strip()
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 60
+
+password_hash = PasswordHash.recommended()
+
+security = HTTPBearer(auto_error=False)
+
+
+def hash_password(password: str) -> str:
+    return password_hash.hash(password)
+
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    return password_hash.verify(plain_password, hashed_password)
+
+
+def create_access_token(user_id: int) -> str:
+    expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    payload = {"sub": str(user_id), "exp": expire}
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+class UserCreate(BaseModel):
+    name: str
+    email: EmailStr
+    password: str = Field(min_length=8)
+
+
+class UserLogin(BaseModel):
+    email: EmailStr
+    password: str
+
 
 @app.get("/health")
 def health_check():
     try:
         with engine.connect() as conn:
             result = conn.execute(text("SELECT 'hello there'")).scalar()
-            if 'hello there' == result:
-                return {"connection":"Successful"}
-            else:
-                return{"connection": "Failure"}
-    except:
-        raise HTTPException(status_code=503 , detail="bad connection request")
+            if result == "hello there":
+                return {"connection": "Successful"}
+            return {"connection": "Failure"}
+    except Exception:
+        raise HTTPException(status_code=503, detail="bad connection request")
+
+
+@app.post("/auth/signup", status_code=status.HTTP_201_CREATED)
+def signup(user: UserCreate):
+    normalized_email = user.email.strip().lower()
+    hashed = hash_password(user.password)
+
+    stmt = (
+        insert(User)
+        .values(name=user.name, email=normalized_email, password_hash=hashed)
+        .returning(User.id, User.name, User.email)
+    )
+
+    try:
+        with engine.connect() as conn:
+            result = conn.execute(stmt)
+            conn.commit()
+            return result.mappings().one()
+    except IntegrityError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="email already registered",
+        )
+
+
+@app.post("/auth/login")
+def login(credentials: UserLogin):
+    normalized_email = credentials.email.strip().lower()
+
+    stmt = select(User).where(User.email == normalized_email)
+
+    with engine.connect() as conn:
+        user = conn.execute(stmt).mappings().first()
+
+    if not user or not verify_password(credentials.password, user["password_hash"]):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+        )
+
+    token = create_access_token(user_id=user["id"])
+    return {"access_token": token, "token_type": "bearer"}
+
+class EventCreate(BaseModel):
+    name : str = Field(min_length=3)
+    capacity: int = Field(gt=0)
+    starts_at : datetime
+    venue : str = Field(min_length=3)
+
+def jwt_verify_user(creds: HTTPAuthorizationCredentials | None = Depends(security)):
+    if creds is None:
+        raise HTTPException(status_code=401, detail= "missing token")
+    token = creds.credentials
+    try:
+        decoded_token = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        user_id = int(decoded_token["sub"])
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="invalid token")
+
+    return user_id
+
+@app.post("/events", status_code=201)
+def create_event(event_details: EventCreate, user_id: int = Depends(jwt_verify_user)):
+    normalize_name = event_details.name.strip()
+    normalize_venue = event_details.venue.strip()
+
+    stmt = (
+        insert(Event).
+        values(owner_id=user_id, name= normalize_name, starts_at=event_details.starts_at, capacity=event_details.capacity, seats_left=event_details.capacity, venue=normalize_venue).returning(Event)
+    )
+
+    with engine.connect() as conn:
+        result = conn.execute(stmt)
+        conn.commit()
+        return result.mappings().one()
+
+    
+
+
+    
+@app.get("/events/{id}")
+def get_event(id: int):
+    stmt = select(Event).where(Event.id == id)
+
+    with engine.connect() as conn:
+        result = conn.execute(stmt).mappings().first()
+        if result is not None:
+            return result
+        else:
+            raise HTTPException(status_code=404, detail="No Such event")
+    
