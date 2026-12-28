@@ -1,18 +1,19 @@
 from datetime import datetime, timedelta, timezone
 import os
+import secrets
 
 
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 import jwt
 from fastapi import Depends, FastAPI, HTTPException, status
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field 
 from pwdlib import PasswordHash
-from sqlalchemy import insert, select, text
+from sqlalchemy import insert, select, text, update
 from sqlalchemy.exc import IntegrityError
 from dotenv import load_dotenv
 from app.database import engine
-from app.model import User , Event
+from app.model import User , Event , Registration
 
 app = FastAPI()
 
@@ -150,4 +151,37 @@ def get_event(id: int):
             return result
         else:
             raise HTTPException(status_code=404, detail="No Such event")
-    
+
+class UserRegister(BaseModel):
+    name : str =  Field(max_length=30)
+    email : EmailStr
+
+
+@app.post("/events/{id}/registrations", status_code=201)
+def registration(user : UserRegister, id:int):
+    seat_check_update = (
+        update(Event).where(Event.id == id ,Event.seats_left >0).values(seats_left= Event.seats_left-1)
+    )
+    register = (
+        insert(Registration).values(event_id=id, name=user.name, email=user.email.strip().lower(), ticket_token=secrets.token_urlsafe(16)).returning(Registration)
+    )
+    event_check = (
+        select(Event).where(Event.id == id)
+    )
+
+    with engine.connect() as conn:
+        try:
+            result = conn.execute(seat_check_update)
+            if result.rowcount == 1:
+                detail = conn.execute(register).mappings().first()
+                conn.commit()
+                return detail
+            else:
+                event = conn.execute(event_check).scalar_one_or_none()
+                if event == None:
+                    raise HTTPException(status_code=404, detail="no such event exits")
+                else:
+                    raise HTTPException(status_code=409, detail="No seats left pal")
+        except IntegrityError:
+            conn.rollback()
+            raise HTTPException(status_code=409, detail="Already register")
