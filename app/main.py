@@ -1,12 +1,14 @@
 from datetime import datetime, timedelta, timezone
 import os
 import secrets
+import qrcode
+from io import BytesIO
 
 
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 import jwt
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, status, Response
 from pydantic import BaseModel, EmailStr, Field 
 from pwdlib import PasswordHash
 from sqlalchemy import insert, select, text, update
@@ -185,3 +187,22 @@ def registration(user : UserRegister, id:int):
         except IntegrityError:
             conn.rollback()
             raise HTTPException(status_code=409, detail="Already register")
+
+@app.get("/tickets/{ticket_token}/qr", status_code=200)
+def show_ticket(ticket_token : str ):
+    ticket_check = (
+        select(Registration).where(Registration.ticket_token == ticket_token)
+    )
+    with engine.connect() as conn:
+        result = conn.execute(ticket_check).scalar_one_or_none()
+        if result == None:
+            raise HTTPException(status_code=404, detail="wrong Token")
+
+        
+    ticket = qrcode.QRCode()
+    ticket.add_data(ticket_token)
+    ticket_qr = ticket.make_image()
+    buffer = BytesIO()
+    ticket_qr.save(buffer, "PNG")
+    return Response(content=buffer.getvalue(), media_type="image/png")
+    
