@@ -136,3 +136,49 @@ def test_register_concurrency_last_seat():
     # seats_left must end at 0, never -1
     event_res = client.get(f"/events/{event_id}")
     assert event_res.json()["seats_left"] == 0
+
+def test_register_triggers_ticket_email(monkeypatch):
+    sent_emails = []
+
+    def fake_send_ticket_email(**kwargs):
+        sent_emails.append(kwargs)
+
+    monkeypatch.setattr("app.main.send_ticket_email", fake_send_ticket_email)
+
+    event_id = create_test_event(capacity=3)
+    res = client.post(
+        f"/events/{event_id}/registrations",
+        json={"name": "Email Guest", "email": "emailguest@example.com"},
+    )
+    assert res.status_code == 201
+    data = res.json()
+
+    # Verify email sender was called once with matching guest & ticket_token
+    assert len(sent_emails) == 1
+    assert sent_emails[0]["to_email"] == "emailguest@example.com"
+    assert sent_emails[0]["guest_name"] == "Email Guest"
+    assert sent_emails[0]["ticket_token"] == data["ticket_token"]
+
+
+def test_register_succeeds_even_if_email_fails(monkeypatch):
+    def broken_send_ticket_email(**kwargs):
+        # Simulate send_ticket_email catching/handling internal provider failure
+        # or test resilience when Brevo HTTP call raises an error
+        raise httpx.ConnectError("Brevo unreachable")
+
+    # Patch httpx.post inside app.email so the real send_ticket_email error-handling runs
+    import httpx
+    monkeypatch.setattr("app.email.httpx.post", broken_send_ticket_email)
+    monkeypatch.setenv("BREVO_API_KEY", "fake-key")
+    monkeypatch.setenv("BREVO_SENDER_EMAIL", "sender@example.com")
+
+    event_id = create_test_event(capacity=2)
+    res = client.post(
+        f"/events/{event_id}/registrations",
+        json={"name": "Resilient Guest", "email": "resilient@example.com"},
+    )
+
+    # Registration must still succeed with 201 Created and seat stays decremented
+    assert res.status_code == 201
+    event_res = client.get(f"/events/{event_id}")
+    assert event_res.json()["seats_left"] == 1
