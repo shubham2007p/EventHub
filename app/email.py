@@ -7,6 +7,7 @@ logger = logging.getLogger(__name__)
 BREVO_API_URL = "https://brevo.com"
 
 
+
 def send_ticket_email(
     to_email: str,
     guest_name: str,
