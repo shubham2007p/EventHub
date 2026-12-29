@@ -4,7 +4,8 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-BREVO_API_URL = "https://brevo.com"
+BREVO_API_URL = "https://api.brevo.com/v3/smtp/email"
+
 
 
 
@@ -20,6 +21,7 @@ def send_ticket_email(
     api_key = os.getenv("BREVO_API_KEY", "").strip()
     sender_email = os.getenv("BREVO_SENDER_EMAIL", "").strip()
     base_url = os.getenv("PUBLIC_BASE_URL", "https://onrender.com").rstrip("/")
+
 
     if not api_key or not sender_email:
         logger.warning("Brevo credentials missing; skipping ticket email to %s", to_email)
