@@ -3,7 +3,7 @@ import os
 import secrets
 import qrcode
 from io import BytesIO
-
+from fastapi.middleware.cors import CORSMiddleware
 
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -18,6 +18,17 @@ from app.database import engine
 from app.model import User , Event , Registration
 
 app = FastAPI()
+
+raw_origins = os.getenv("CORS_ORIGINS","http://127.0.0.1:5000,http://localhost:5500")
+allowed_origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 SECRET_KEY = os.environ["JWT_SECRET"].strip()
 ALGORITHM = "HS256"
