@@ -19,7 +19,7 @@ from app.model import User , Event , Registration
 
 app = FastAPI()
 
-raw_origins = os.getenv("CORS_ORIGINS","http://127.0.0.1:5000,http://localhost:5500")
+raw_origins = os.getenv("CORS_ORIGINS","http://127.0.0.1:5500,http://localhost:5500")
 allowed_origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
 
 app.add_middleware(

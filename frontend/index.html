@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EventHub</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>EventHub</h1>
+    <div id="auth-status">Not logged in</div>
+    <button id="logout-btn" class="secondary hidden">Log Out</button>
+  </header>
+
+  <main class="grid">
+    <!-- SECTION 1: ORGANIZER FLOW -->
+    <section class="card">
+      <h2>1. Organizer Portal</h2>
+
+      <form id="signup-form">
+        <h3>Sign Up</h3>
+        <input type="text" id="signup-name" placeholder="Full Name" required />
+        <input type="email" id="signup-email" placeholder="Email" required />
+        <input type="password" id="signup-password" placeholder="Password" required />
+        <button type="submit">Sign Up</button>
+        <p id="signup-msg" class="msg"></p>
+      </form>
+
+      <form id="login-form">
+        <h3>Log In</h3>
+        <input type="email" id="login-email" placeholder="Email" required />
+        <input type="password" id="login-password" placeholder="Password" required />
+        <button type="submit">Log In</button>
+        <p id="login-msg" class="msg"></p>
+      </form>
+
+      <form id="create-event-form">
+        <h3>Create Event (Requires Login)</h3>
+        <input type="text" id="event-name" placeholder="Event Name" required />
+        <input type="datetime-local" id="event-starts" required />
+        <input type="text" id="event-venue" placeholder="Venue" required />
+        <input type="number" id="event-capacity" placeholder="Capacity" min="1" required />
+        <button type="submit">Create Event</button>
+        <p id="create-event-msg" class="msg"></p>
+      </form>
+    </section>
+
+    <!-- SECTION 2: GUEST FLOW -->
+    <section class="card">
+      <h2>2. Guest Registration</h2>
+
+      <div class="inline-row">
+        <input type="number" id="view-event-id" placeholder="Event ID (e.g. 1)" min="1" />
+        <button id="view-event-btn" type="button">View Event</button>
+      </div>
+      <div id="event-details" class="info-box hidden"></div>
+      <p id="view-event-msg" class="msg"></p>
+
+      <form id="register-form">
+        <h3>Register for Event</h3>
+        <input type="number" id="reg-event-id" placeholder="Event ID" min="1" required />
+        <input type="text" id="reg-name" placeholder="Your Name" required />
+        <input type="email" id="reg-email" placeholder="Your Email" required />
+        <button type="submit">Get Ticket</button>
+        <p id="register-msg" class="msg"></p>
+      </form>
+
+      <div id="qr-container" class="qr-box hidden">
+        <p><strong>Your Ticket QR:</strong></p>
+        <img id="qr-image" alt="Ticket QR Code" />
+        <p class="token-text">Token: <code id="ticket-token-display"></code></p>
+      </div>
+    </section>
+
+    <!-- SECTION 3: OWNER CHECK-IN FLOW -->
+    <section class="card">
+      <h2>3. Door Check-In (Owner Only)</h2>
+
+      <form id="checkin-form">
+        <input type="number" id="checkin-event-id" placeholder="Event ID" min="1" required />
+        <input type="text" id="checkin-token" placeholder="Paste ticket_token" required />
+        <button type="submit">Scan & Check In</button>
+      </form>
+      <div id="checkin-result" class="msg"></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
